@@ -28,7 +28,7 @@ input{font:800 18px Nunito,sans-serif;color:var(--ink);background:#fff;border:4p
 input::placeholder{color:#746e83}
 label{font-weight:800;display:block;margin-bottom:5px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row.c{justify-content:center}
-.top{display:flex;justify-content:flex-end;min-height:8px}
+.top{display:flex;justify-content:flex-end;margin-bottom:10px}
 /* início */
 #home{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:center}
 .logo{font-size:clamp(76px,13vw,142px);color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;text-align:center;letter-spacing:.01em;line-height:.9}
@@ -113,6 +113,7 @@ label{font-weight:800;display:block;margin-bottom:5px}
 <body>
 <div id="net" role="status" hidden></div>
 <main>
+<div class="top" id="top"><button class="btn sm" id="mus" aria-pressed="true"></button></div>
 <section id="home">
   <div>
     <h1 class="logo">Alaf!</h1>
@@ -210,15 +211,43 @@ const peaks=(pcm,n=48)=>{const w=pcm.length/n,o=[];for(let i=0;i<n;i++){let m=0;
 const drawWave=(v,rec)=>{const w=$('wave');w.className='wave'+(rec?' rec':'');if(w.children.length!==48)w.innerHTML='<i></i>'.repeat(48);[...w.children].forEach((e,i)=>{e.className='';e.style.height=Math.max(6,Math.min(100,(v[i]||0)*100))+'%'})};
 const mouthOf=(seat,v)=>{const e=document.querySelector(`[data-ch="${seat}"]`)||$('pl'+seat);e?.style.setProperty('--m',Math.max(.3,Math.min(1.35,.3+v*2.4)))};
 const level=(an,b)=>{an.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.sqrt(s/b.length)*2};
-const stopPlay=()=>{if(cur){const c=cur;cur=null;try{c.src.stop()}catch{}cancelAnimationFrame(c.raf);$('deck').classList.remove('fwd','rev');mouthOf(c.seat,0)}};
+const stopPlay=()=>{if(cur){const c=cur;cur=null;try{c.src.stop()}catch{}cancelAnimationFrame(c.raf);$('deck').classList.remove('fwd','rev');mouthOf(c.seat,0);tune()}};
 const play=(pcm,{rev=false,rate=1,seat=1}={})=>{
   if(recing)return;stopPlay();session('playback');const c=ctx(),d=rev?pcm.slice().reverse():pcm,buf=c.createBuffer(1,d.length,RATE),f=buf.getChannelData(0);
   for(let i=0;i<d.length;i++)f[i]=d[i]/32768;
   const src=c.createBufferSource(),an=c.createAnalyser(),b=new Float32Array(512);an.fftSize=512;src.buffer=buf;src.playbackRate.value=rate;src.connect(an).connect(c.destination);
   drawWave(peaks(d));$('deck').classList.add(rev?'rev':'fwd');
-  const me=cur={src,seat,raf:0},t0=c.currentTime,dur=d.length/RATE/rate,bars=$('wave').children;
+  const me=cur={src,seat,raf:0};tune();const t0=c.currentTime,dur=d.length/RATE/rate,bars=$('wave').children;
   const tick=()=>{if(cur!==me)return;const k=(c.currentTime-t0)/dur;for(let i=0;i<48;i++)bars[i].className=i/48<k?'p':'';mouthOf(seat,level(an,b));me.raf=requestAnimationFrame(tick)};
   src.onended=()=>{if(cur===me){for(const x of bars)x.className='p';stopPlay()}};src.start();tick()};
+/* ---------- musiquinha do lobby: piano composto e tocado por código ----------
+   BPM = velocidade. Cada compasso: [baixo1, baixo2, acorde, melodia].
+   Melodia = [tempo de 0 a 4, nota]; notas são números MIDI (60 = dó central). */
+const BPM=116,VOL=.4,C=[60,64,67],Am=[57,60,64],Dm=[57,62,65],G7=[59,62,65],A7=[57,61,67],D7=[57,60,66],F=[57,60,65];
+const tu=(...n)=>n.flatMap(([a,b],i)=>[[i+.67,a],[i+1,b]]);   // "tu-rum, tu-rum, tu-rum"
+const SONG=[
+[48,43,C,tu([67,76],[67,76],[72,79])],[45,40,Am,tu([69,76],[69,76],[71,72])],[50,45,Dm,tu([69,77],[69,77],[72,81])],[43,50,G7,[[0,79],[.67,77],[1,74],[1.67,77],[2,74],[2.67,71],[3,67]]],
+[48,43,C,tu([67,76],[67,76],[79,84])],[45,40,A7,tu([79,81],[79,76],[73,76])],[50,43,D7,[[0,74],[.67,78],[1,81],[1.67,78],[2,77],[2.67,74],[3,71]]],[48,43,C,[[0,72],[1.67,67],[2,71],[2.67,71],[3,72]]],
+[41,48,F,tu([72,81],[72,81],[79,77])],[48,43,C,tu([72,79],[72,79],[77,76])],[50,45,D7,tu([69,78],[69,78],[76,74])],[43,50,G7,[[0,71],[.67,74],[1,77],[1.67,79],[2,77],[2.67,74],[3,71]]],
+[41,48,F,tu([72,81],[72,84],[81,77])],[48,45,A7,tu([76,79],[76,79],[73,76])],[50,43,G7,[[0,77],[.67,76],[1,74],[1.67,72],[2,71],[2.67,69],[3,71]]],[48,43,C,[[0,72],[.67,76],[1,79],[2,84],[3,72]]]];
+const RM=22050,compose=()=>{const b=60/BPM,n=Math.round(SONG.length*4*b*RM),o=new Float32Array(n);
+  const key=(beat,m,vol,len)=>{const f=440*2**((m-69)/12),at=Math.round(beat*b*RM),N=Math.floor((len*b+.25)*RM);
+    for(let h=1;h<=6;h++){const fh=f*h*Math.sqrt(1+.0004*h*h);if(fh>RM*.42)break;const w=2*Math.PI*fh/RM,k=2*Math.cos(w),dc=Math.exp(-(1.5+h*.9+f/500)/RM);let y1=-Math.sin(w),y0=0,e=vol*[1,.5,.28,.16,.09,.05][h-1];
+      for(let i=0;i<N;i++){const a=Math.min(1,i/70),z=Math.min(1,(N-i)/(.2*RM));o[(at+i)%n]+=y0*e*a*z;const y=k*y0-y1;y1=y0;y0=y;e*=dc}}};
+  SONG.forEach(([l,r,ch,mel],bar)=>{const t=bar*4;key(t,l,.5,.9);key(t+2,r,.45,.9);for(const c of ch){key(t+1,c,.15,.4);key(t+3,c,.15,.4)}
+    mel.forEach(([q,m],i)=>key(t+q,m,q%1?.32:.46,Math.min(1.2,(mel[i+1]?.[0]??4)-q+.1)))});
+  const d=Math.round(.11*RM),wet=new Float32Array(n);for(let i=0;i<n;i++)wet[i]=o[i]+.16*o[(i-d+n)%n]+.09*o[(i-2*d-331+n)%n];
+  let pk=0;for(const x of wet)pk=Math.max(pk,Math.abs(x));for(let i=0;i<n;i++)wet[i]*=.9/pk;return wet};
+let song=null,mus=null,musT,musPos=0,tapped=false,musOn=store('localStorage','mus')!==false;
+const drawMus=()=>{$('mus').textContent='Música: '+(musOn?'ligada':'desligada');$('mus').setAttribute('aria-pressed',musOn)};
+/* decide sozinha se deve tocar: só no início e na sala, nunca junto com gravação ou áudio do jogo */
+const tune=()=>{clearTimeout(musT);const go=musOn&&tapped&&!document.hidden&&!recing&&!cur&&(!S||S.phase==='lobby');
+  if(!go){if(mus){const m=mus,t=ac.currentTime;mus=null;musPos=(m.off+t-m.t0)%song.duration;m.g.gain.cancelScheduledValues(t);m.g.gain.setTargetAtTime(0,t,.02);m.src.stop(t+.12)}return}
+  if(!mus)musT=setTimeout(()=>{if(mus)return;session('ambient');const c=ctx();if(!song){const d=compose();song=c.createBuffer(1,d.length,RM);song.getChannelData(0).set(d)}
+    const src=c.createBufferSource(),g=c.createGain(),t=c.currentTime;src.buffer=song;src.loop=true;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(VOL,t+.5);src.connect(g).connect(c.destination);src.start(t,musPos);mus={src,g,t0:t,off:musPos}},250)};
+for(const e of['click','touchend','keydown'])addEventListener(e,()=>{if(tapped&&ac?.state==='running')return;tapped=true;ctx();tune()},true);
+addEventListener('visibilitychange',()=>tune(),true);
+$('mus').onclick=()=>{musOn=!musOn;store('localStorage','mus',musOn);drawMus();tune()};drawMus();
 /* corta o silêncio das pontas e iguala o volume; devolve null se não ouviu nada */
 const tidy=f=>{const W=160,n=Math.floor(f.length/W),e=[];let mx=0;for(let i=0;i<n;i++){let s=0;for(let j=0;j<W;j++)s+=f[i*W+j]**2;e.push(Math.sqrt(s/W));mx=Math.max(mx,e[i])}
   if(mx<.006)return null;const th=mx*.09;let a=e.findIndex(x=>x>th),z=e.findLastIndex?e.findLastIndex(x=>x>th):n-1;a=Math.max(0,a-9);z=Math.min(n,z+13);if((z-a)*W<RATE*.2)return null;
@@ -226,7 +255,7 @@ const tidy=f=>{const W=160,n=Math.floor(f.length/W),e=[];let mx=0;for(let i=0;i<
 const micErr=e=>e?.name==='NotFoundError'?'Não achei nenhum microfone neste aparelho.':MODE==='db'?'O microfone não foi liberado. Se você acabou de permitir, a página recarrega sozinha. No app do Claude ele não funciona: abra pelo navegador.':!window.isSecureContext?'O navegador só libera o microfone em páginas https.':'O microfone foi bloqueado. Libere no cadeado ao lado do endereço e tente de novo.';
 /* começa a gravar; stop() termina antes do limite */
 const record=async({max=MAXS,seat=1,onstart})=>{
-  if(recing)return;stopPlay();session('play-and-record');const c=ctx();const job=recing={stop:()=>job.early=true};let st;
+  if(recing)return;stopPlay();session('play-and-record');const c=ctx();const job=recing={stop:()=>job.early=true};let st;tune();
   try{if(!navigator.mediaDevices?.getUserMedia)throw{name:'NotAllowedError'};
     st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     const mr=new MediaRecorder(st),parts=[],an=c.createAnalyser(),b=new Float32Array(1024),hist=[];an.fftSize=1024;c.createMediaStreamSource(st).connect(an);
@@ -239,7 +268,7 @@ const record=async({max=MAXS,seat=1,onstart})=>{
     const n=Math.max(1,Math.ceil(Math.min(raw.duration,max+.2)*RATE)),off=new OfflineAudioContext(1,n,RATE),s=off.createBufferSource();s.buffer=raw;s.connect(off.destination);s.start();
     const pcm=tidy((await off.startRendering()).getChannelData(0));if(!pcm)toast('Não ouvi nada. Chega mais perto e tenta de novo, essa não contou.');return pcm;
   }catch(e){toast(e?.name==='NotAllowedError'||e?.name==='NotFoundError'?micErr(e):'Não consegui gravar. Tenta de novo.',8000);return null}
-  finally{st?.getTracks().forEach(t=>t.stop());recing=null;$('deck').classList.remove('fwd');mouthOf(seat,0)}};
+  finally{st?.getTracks().forEach(t=>t.stop());recing=null;$('deck').classList.remove('fwd');mouthOf(seat,0);tune()}};
 
 /* ---------- rede: a mesma interface para os dois modos ----------
    db  = dentro do Claude (dados da página)
@@ -340,7 +369,7 @@ const slots=()=>{const w=dec(S.word),L=[...w].map((c,i)=>/\s/.test(c)?-1:i).filt
 
 /* ---------- telas ---------- */
 let vkey='',lkey='',take=null,sayN=0,clock,sending=false,lastPhase='';
-const show=id=>{for(const x of['home','lobby','game','end'])$(x).hidden=x!==id};
+const show=id=>{$('top').hidden=id==='game'||id==='end';for(const x of['home','lobby','game','end'])$(x).hidden=x!==id};
 const drawHome=()=>{show('home');const l=store('localStorage','last');$('back').hidden=!l;if(l)$('back').textContent='Voltar para a sala '+l.code;$('back').onclick=e=>resume(l,e.currentTarget)};
 const inviteUrl=()=>MODE==='p2p'&&/^https?:$/.test(location.protocol)?location.href.split('#')[0]+'#'+S.code:null;
 const seatCard=n=>{const x=S['p'+n];return x?`<div class="seat" data-ch="${n}">${ch(x.av)}${esc(x.name)}${n===seat?' (você)':''}<small>${x.mic?'Microfone pronto':'Falta testar o microfone'}</small></div>`:`<div class="seat empty">Esperando alguém entrar…</div>`};
@@ -419,6 +448,7 @@ $('says').innerHTML=SAYS.map((s,i)=>`<button class="btn sm" data-s="${i}">${s}</
 let sayT=0;$('says').onclick=e=>{const b=e.target.closest('[data-s]');if(!b||Date.now()-sayT<1200)return;sayT=Date.now();patch({say:{by:seat,t:+b.dataset.s,n:Date.now()}})};
 const bubble=()=>{const s=S.say;if(!s||s.n===sayN)return;const first=!sayN;sayN=s.n;if(first&&Date.now()-s.n>6000)return;const e=$('pl'+s.by);if(!e)return;e.querySelector('.bub')?.remove();const b=document.createElement('div');b.className='bub';b.textContent=SAYS[s.t]||'';e.append(b);setTimeout(()=>b.remove(),2600)};
 const render=()=>{
+  tune();
   if(!S||!seat){lkey=vkey='';lastPhase='';return drawHome()}
   if(S.gone&&S.gone!==seat)banner(nm(S.gone)+' saiu da sala. Se entrar de novo com o código, o jogo continua.');else if($('net').textContent.includes('saiu da sala'))banner('');
   if(S.phase!=='record')take=null;
