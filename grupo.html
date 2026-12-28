@@ -122,12 +122,12 @@ body>.bub{position:absolute}.stage .rl{font-weight:800;background:#fff;border:3p
 #pl1.slide{animation:inR .45s cubic-bezier(.3,1.4,.6,1)}#pl2.slide{animation:inL .45s cubic-bezier(.3,1.4,.6,1)}@keyframes inR{from{transform:translateX(70px) scale(.7);opacity:.2}}@keyframes inL{from{transform:translateX(-70px) scale(.7);opacity:.2}}
 .mini-rec{width:66px;height:66px;border-width:5px}.mini-rec svg{width:30px}.screen label{margin:0}
 .gs{font:400 clamp(26px,5vw,40px)/1.1 "Lilita One",sans-serif;border-radius:14px;padding:6px 16px;justify-self:center;overflow-wrap:anywhere}.gs.yes{background:#8df0c4}.gs.no{background:var(--soft)}
-.path{display:flex;justify-content:center;align-items:center;gap:4px;color:#fff}.path button{width:56px;height:56px;padding:3px;border:3px solid var(--ink);border-radius:16px;background:#fff;cursor:pointer}.path button:disabled{opacity:.35}.path .now{background:var(--bg)}.path svg{width:100%;height:100%;display:block}.path b{font-size:24px}
+.path{display:flex;justify-content:center;align-items:center;gap:4px;color:#fff}.path .pp{width:56px;height:56px;padding:3px;border:3px solid var(--ink);border-radius:16px;background:#fff;;flex:none}.path button{cursor:pointer}.path .off{opacity:.35}.como{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;width:100%}.path .now{background:var(--bg)}.path svg{width:100%;height:100%;display:block}.path b{font-size:24px}
 .votes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:9px;max-height:46vh;overflow-y:auto;padding:4px}.vote{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:#fff;border:3px solid var(--ink);border-radius:15px;padding:8px;line-height:1.25;overflow-wrap:anywhere}.vote.my{background:var(--soft)}
 .stage.novs{grid-template-columns:minmax(0,1fr)}.novs .pl{display:none}
 .h1{font-size:clamp(34px,6vw,52px);text-align:center;overflow-wrap:anywhere}.podium{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;width:100%}.podium .seat{flex:0 1 150px}.podium .big{font-size:36px}
 @media(max-width:820px){#pl2{grid-template-columns:minmax(0,1fr) 84px;text-align:right}#pl2 svg.ch{grid-column:2;grid-row:1/3}#pl2 .rl{justify-self:end}.pl .rl{justify-self:start}.pl svg.ch{grid-row:1/3}}
-@media(max-width:480px){#pl2{grid-template-columns:minmax(0,1fr) 64px}.mini svg.ch{width:34px;height:34px}.path button{width:46px;height:46px}.path{gap:1px}}
+@media(max-width:480px){#pl2{grid-template-columns:minmax(0,1fr) 64px}.mini svg.ch{width:34px;height:34px}.path .pp{width:46px;height:46px}.path{gap:1px}}
 </style>
 </head>
 <body>
@@ -433,7 +433,9 @@ const resume=(l,btn)=>enter(btn,()=>{pid=okId(l.pid)||pid;store('sessionStorage'
 /* ---------- regras ----------
    Corrente c começa em order[c]. Na etapa s quem mexe nela é order[(c+s)%n].
    Etapa 0 fala; do meio imita o som virado; a última ouve desvirado e escreve.
-   A fita só vira duas vezes: depois do primeiro e antes do último.            */
+   A fita só vira duas vezes: depois do primeiro e antes do último.
+   Quem está no meio e falou a palavra normal avisa ao mandar: o clipe é guardado já virado (v:true),
+   então o próximo e o último sempre recebem do lado certo.                    */
 const LV={facil:['Fácil',1,3],medio:['Médio',4,4],dificil:['Difícil',5,99]},PTS=[10,7,4],TEAM=3,HINT=2,BEST=5;
 const syl=w=>w.toLowerCase().split(/[\s-]+/).reduce((a,x)=>a+Math.max(1,(x.replace(/([qg])u(?=[eiéíêaáoó])/g,'$1').replace(/ão|ãe|õe|ai|ei|oi|ui|au|eu|iu|ou|éu|ói|éi/g,'a').match(/[aeiouyáéíóúâêôãõ]/g)||[]).length),0);
 const pool=c=>{const[,lo,hi]=LV[c.level],o=[];for(const t of c.themes)for(const w of THEMES[t]?.[1]||[]){const n=syl(w);if(n>=lo&&n<=hi)o.push({w,t})}return o};
@@ -448,16 +450,17 @@ const begin=async()=>{const ids=Object.keys(P()).filter(i=>P()[i].on!==false),o=
   const words={};w.forEach((x,i)=>words[i]=S.cfg.own&&!pl(o[i]).bot?{w:'',t:null}:x);
   return patch({phase:'play',game:g,step:0,show:null,used:[...(S.used||[]),...w.map(x=>dec(x.w))].slice(-150),d:{[g]:{order:o,words},[g-1]:null}})};
 /* só quem criou a sala roda isto: robôs, tempo esgotado e troca de etapa */
-let driving=false,closing=false,stepK='',stepT=0,botT={};
+let driving=false,voteT=0,closing=false,stepK='',stepT=0,botT={};
 const fillWord=async c=>{if(word(c))return word(c);const[x]=pickWords({...S.cfg,level:'facil'},1);await put('words',c,x);return dec(x.w)};
 const actFor=async(c,s,id,bot)=>{const k=`${S.game}-${c}-${s}`,g=S.game;let a;
   if(s===N()-1){const w=word(c),ok=bot&&Math.random()<.45,p=pickWords(S.cfg,1,[w])[0];return put('g',c,{t:bot?[ok?w:dec(p?.w||enc('sei lá'))]:[],ok,pts:ok?PTS[0]:0,h:0})}
   if(s===0)a=robo(await fillWord(c),bot?105+(id.charCodeAt(2)%5)*28:130);else{const h=await heard(c,s);a=h?(bot?mimic(h):h.slice()):rev(robo(word(c)))}
   if(!net||closing||S?.game!==g||S.step!==s)return;await putClip(k,a);return patch({d:{[g]:{e:{[c]:{[s]:{k,skip:!bot}}}}}})};
-const drive=async()=>{if(!S||!isHost()||driving||closing||S.phase!=='play')return;driving=true;try{
+const drive=async()=>{if(!S||!isHost()||driving||closing)return;if(S.phase!=='vote')voteT=0;if(S.phase!=='play'&&S.phase!=='vote')return;driving=true;try{
+  if(S.phase==='vote'){if(!voters().every(i=>D().v?.[i]))voteT=0;else if(!voteT)voteT=Date.now();else if(Date.now()-voteT>1200)await closeVote();return}
   const k=S.game+'-'+S.step;if(k!==stepK){stepK=k;stepT=Date.now();botT={}}const el=(Date.now()-stepT)/1000,lim=S.cfg.time+(S.step===0&&S.cfg.own?15:0)+7,fast=window.ALAF_FAST;
   for(const id of D().order){if(doneBy(id))continue;const p=S.players?.[id],c=mine(id);if(p?.bot){botT[id]??=fast?0:3+Math.random()*7;if(el>=botT[id])await actFor(c,S.step,id,true)}else if(el>lim||!p||(p.on===false&&el>12))await actFor(c,S.step,id,false);if(!S||S.phase!=='play')return}
-  if(D().order.every(doneBy)){if(S.step<N()-1)await patch({step:S.step+1});else await patch({phase:'show',show:{c:0,k:0,n:1}})}
+  if(D().order.every(doneBy)){if(S.step<N()-1)await patch({step:S.step+1});else await patch({phase:'show',show:{c:0,k:0,n:0}})}
 }catch{}finally{driving=false}};
 setInterval(drive,500);
 const closeVote=()=>{const d=D(),sc={},v={};for(const id of d.order)sc[id]=0;for(let c=0;c<N();c++){const g=d.g?.[c];if(g?.ok)for(let s=0;s<N();s++)sc[at(c,s)]+=s===N()-1?g.pts:TEAM}
@@ -499,8 +502,8 @@ const drawStrip=()=>{const k=JSON.stringify([S.phase,S.step,D(),P()]);if($('stri
   $('strip').innerHTML=D().order.map(id=>{const p=pl(id),ok=pp?doneBy(id):vt?p.bot||D().v?.[id]:false;return`<div class="mini ${ok?'ok':''}" data-mini="${id}">${ch(p.av)}<span>${p.on===false?'caiu':pp||vt?ok?'pronto':'…':esc(p.name)}</span></div>`}).join('')};
 const slots=(w,h)=>{const l=[...w].map((c,i)=>/[\s-]/.test(c)?-1:i).filter(i=>i>=0),o=[l[0],l[l.length>>1],l.at(-1)].slice(0,h);return`<div class="slots" aria-label="${l.length} letras">${[...w].map((c,i)=>/[\s-]/.test(c)?'<u></u>':`<i>${o.includes(i)?esc(c.toUpperCase()):''}</i>`).join('')}</div>`};
 const theme=c=>{const t=D().words?.[c]?.t;return t&&THEMES[t]?'Tema: '+THEMES[t][0]:'Palavra inventada por '+esc(pl(at(c,0)).name)};
-const sendTake=async c=>{const a=L.takes[L.sel],me=L,s=S.step,g=S.game;if(!a||me.sent)return;me.sent=true;redraw();const k=`${g}-${c}-${s}`;
-  try{if(s===0&&S.cfg.own&&!word(c)){if(norm(me.word||'').length<3){toast('Escreve a palavra primeiro.');me.sent=false;redraw();return}if(!await put('words',c,{w:enc(me.word.trim().slice(0,28)),t:null}))throw 0}await putClip(k,a);if(!await patch({d:{[g]:{e:{[c]:{[s]:{k}}}}}}))throw 0}catch(e){if(e?.message)toast(e.message);me.sent=false;redraw()}};
+const sendTake=async(c,normal=false)=>{const t=L.takes[L.sel],a=t&&normal?rev(t):t,me=L,s=S.step,g=S.game;if(!a||me.sent)return;me.sent=true;redraw();const k=`${g}-${c}-${s}`;
+  try{if(s===0&&S.cfg.own&&!word(c)){if(norm(me.word||'').length<3){toast('Escreve a palavra primeiro.');me.sent=false;redraw();return}if(!await put('words',c,{w:enc(me.word.trim().slice(0,28)),t:null}))throw 0}await putClip(k,a);if(!await patch({d:{[g]:{e:{[c]:{[s]:normal?{k,v:true}:{k}}}}}}))throw 0}catch(e){if(e?.message)toast(e.message);me.sent=false;redraw()}};
 const sendGuess=(c,ok)=>{if(L.sent)return;L.sent=true;const pts=ok?Math.max(1,PTS[L.tries.length-1]-HINT*L.hints):0;put('g',c,{t:L.tries,ok,pts,h:L.hints}).then(x=>{if(!x){L.sent=false;redraw()}});redraw()};
 const redraw=()=>{vkey='';render()};
 const timeUp=c=>{L.late=true;if(recing){recing.stop();return}if(S.step===N()-1){const v=$('guess')?.value.trim();if(v&&L.tries.length<3){L.tries.push(v);sendGuess(c,hit(v,c))}else sendGuess(c,false)}else if(L.takes.length)sendTake(c)};
@@ -511,7 +514,7 @@ const drawPlay=()=>{const c=mine(),s=S.step,n=N(),k0=S.game+'-'+s;
   if(dn){const w=D().order.filter(i=>!doneBy(i)&&i!==pid);$('screen').innerHTML=spec?'<h2>Rodada em andamento</h2><p>Você entra na próxima. Já vai ouvir a revelação com todo mundo.</p>':`<h2>${s===n-1?'Chute enviado':'Mandado!'}</h2><p>${s===0?'Agora sua palavra vai atravessar o grupo inteiro.':s===n-1?'O resultado sai na revelação.':'A versão desvirada só aparece no final.'}</p>`;ct.innerHTML='<p class="cap">Esperando os outros terminarem…</p>';return}
   const bar='<div class="bar" role="timer" aria-label="Tempo"><i id="tb"></i></div>';
   if(s===n-1){const w=word(c);sc.innerHTML=`<p>O que ${esc(pl(at(c,0)).name)} falou no começo? ${theme(c)}</p>${slots(w,L.hints)}${L.tries.length?`<div class="miss">${L.tries.map(t=>`<span>${esc(t)}</span>`).join('')}</div>`:''}`;
-    const old=$('guess')?.value;ct.innerHTML=`${bar}<div class="row c">${btn('l1','play','Ouvir desvirado','ok')}${btn('l2','play','Devagar')}${btn('flip','rev','Tá invertido? Virar')}${L.hints<Math.min(3,norm(w).length-2)?btn('hint','',`Dica, uma letra (−${HINT} pontos)`):''}</div><form class="guess" id="gf"><input id="guess" autocomplete="off" maxlength="40" placeholder="Digite seu chute" aria-label="Seu chute"><button class="btn pri">Chutar</button></form><p class="cap">${3-L.tries.length} ${L.tries.length===2?'chute':'chutes'}, valendo ${Math.max(1,PTS[L.tries.length]-HINT*L.hints)} pontos</p>`;
+    const old=$('guess')?.value;ct.innerHTML=`${bar}<div class="row c">${btn('l1','play','Ouvir desvirado','ok')}${btn('l2','play','Devagar')}${L.hints<Math.min(3,norm(w).length-2)?btn('hint','',`Dica, uma letra (−${HINT} pontos)`):''}</div><form class="guess" id="gf"><input id="guess" autocomplete="off" maxlength="40" placeholder="Digite seu chute" aria-label="Seu chute"><button class="btn pri">Chutar</button></form><p class="cap">${3-L.tries.length} ${L.tries.length===2?'chute':'chutes'}, valendo ${Math.max(1,PTS[L.tries.length]-HINT*L.hints)} pontos</p>`;
     if(old&&old.trim()!==L.tries.at(-1))$('guess').value=old;on('hint',()=>{L.hints++;render()});
     $('gf').onsubmit=e=>{e.preventDefault();const v=$('guess').value.trim();if(!norm(v)||L.sent)return;L.tries.push(v);$('guess').value='';const ok=hit(v,c);if(ok||L.tries.length>=3)return sendGuess(c,ok);toast(lev(norm(v),norm(w))<=2?'Tá quente! Faltou pouco.':'Não é essa.');beep([[220,.18],[160,.25]]);render()}}
   else{const T=L.takes,own=s===0&&S.cfg.own;
@@ -519,27 +522,36 @@ const drawPlay=()=>{const c=mine(),s=S.step,n=N(),k0=S.game+'-'+s;
     ct.innerHTML=`${bar}${s?`<div class="row c">${btn('l1','play','Ouvir o som')}${btn('l2','play','Devagar')}</div>`:''}
     ${T.length?`<div class="row c">${T.map((_,i)=>`<button class="btn sm ${i===L.sel?'ok':''}" data-t="${i}" aria-pressed="${i===L.sel}">${IC.play}Gravação ${i+1}</button>`).join('')}</div>`:''}
     ${L.left>0?`<button class="rec ${T.length?'mini-rec':''}" id="rec" aria-label="Gravar">${IC.mic}</button><p class="cap" id="rcap">${T.length?`Gravar de novo (${L.left})`:s?`Gravar imitação (${L.left} ${L.left>1?'chances':'chance'})`:'Toque e fale a palavra'}</p>`:''}
-    ${T.length?`<button class="btn pri" id="send">Mandar para ${esc(pl(at(c,s+1)).name)}</button>`:''}${s===0&&!own&&!T.length&&!L.swap?`<div class="row c">${btn('swap','','Trocar palavra')}</div>`:''}`;
+    ${T.length?s?`<p class="cap" id="como">O que você gravou? Toque para mandar para ${esc(pl(at(c,s+1)).name)}</p><div class="como" role="group" aria-labelledby="como"><button class="btn pri" id="send">Imitei o som esquisito</button><button class="btn" id="sendn">Falei a palavra normal</button></div>`:`<button class="btn pri" id="send">Mandar para ${esc(pl(at(c,s+1)).name)}</button>`:''}${s===0&&!own&&!T.length&&!L.swap?`<div class="row c">${btn('swap','','Trocar palavra')}</div>`:''}`;
     if(T.length)drawWave(peaks(T[L.sel]));if(own)$('own').oninput=e=>L.word=e.target.value;
-    ct.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{L.sel=+b.dataset.t;render();play(T[L.sel],{seat:pid})});on('send',()=>sendTake(c));
+    ct.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{L.sel=+b.dataset.t;render();play(T[L.sel],{seat:pid})});on('send',()=>sendTake(c));on('sendn',()=>sendTake(c,true));
     on('swap',()=>{L.swap=true;const[x]=pickWords(S.cfg,1,[...(S.used||[]),word(c)]);if(x)put('words',c,x)});
     on('rec',async()=>{if(recing){recing.stop();return}const me=L,b=$('rec'),a=await record({seat:pid,onstart:()=>{drawPair();b.classList.add('live');b.innerHTML=IC.stop;b.setAttribute('aria-label','Parar');$('rcap').textContent='Gravando… toque para parar'}});if(!S||L!==me)return render();if(a){L.takes.push(a);L.sel=L.takes.length-1;L.left--}if(L.late)L.takes.length&&sendTake(c);redraw()})}
-  const pv=at(c,s-1);if(s){const hr=async()=>{const a=await heard(c,s);return a&&L.flip?rev(a):a};hr().then(a=>a&&vkey===k&&!cur&&!recing&&!L.takes.length&&drawWave(peaks(a)));const hp=async rate=>{ctx();const a=await hr();a?play(a,{seat:pv,rate,fita:'rev'}):toast('Esse áudio não chegou. Tenta de novo.')};on('l1',()=>hp(1));on('l2',()=>hp(.7));on('flip',()=>{L.flip=!L.flip;hp(1)})}
+  const pv=at(c,s-1);if(s){heard(c,s).then(a=>a&&vkey===k&&!cur&&!recing&&!L.takes.length&&drawWave(peaks(a)));const hp=async rate=>{ctx();const a=await heard(c,s);a?play(a,{seat:pv,rate,fita:'rev'}):toast('Esse áudio não chegou. Tenta de novo.')};on('l1',()=>hp(1));on('l2',()=>hp(.7))}
   const me=L,tick=()=>{if(L!==me)return;const l=1-(Date.now()-L.t0)/1000/lim;if($('tb'))$('tb').style.width=Math.max(0,l*100)+'%';if(l<=0){clearInterval(clock);if(!L.late)timeUp(c)}};clock=setInterval(tick,250);tick()};
 
 const say3=(c,k)=>{const e=D().e?.[c]?.[k],v=vkey;return e?clip(e.k).then(a=>a&&v===vkey&&play(a,{rev:k>0,seat:at(c,k)})):Promise.resolve()};
-const drawShow=()=>{const{c,k,n:rn}=S.show,n=N(),g=D().g?.[c]||{},last=k===n-1,key='show'+[S.game,c,k,rn].join();drawPair();if(vkey===key)return;const first=showN!==key;vkey=key;showN=key;clearInterval(clock);const who=pl(at(c,k)),e=D().e?.[c]?.[k];
-  $('screen').innerHTML=`<p>Corrente ${c+1} de ${n}. A palavra era</p><div class="word">${esc(word(c))}</div>${last?`<p>${esc(who.name)} escreveu</p><div class="gs ${g.ok?'yes':'no'}">${esc(g.t?.at(-1)||'nada')}</div><p>${g.ok?`Acertou! ${+g.pts} pontos, e ${TEAM} para cada um do grupo.`:'Não foi dessa vez.'}</p>`:`<p>${k?`${esc(who.name)} imitando, desvirado`:`${esc(who.name)} falando`}${e?.skip?' (não gravou a tempo)':''}</p>`}`;
-  $('ctl').innerHTML=`<div class="path">${[...Array(n-1)].map((_,i)=>`<button data-k="${i}" ${i>k?'disabled':''} class="${i===k?'now':''}" aria-label="Ouvir ${esc(pl(at(c,i)).name)}">${ch(pl(at(c,i)).av)}</button>`).join('<b>›</b>')}</div>
-   ${!last&&k?`<div class="row c">${btn('raw','rev','Como foi gravado')}</div>`:''}${isHost()?`<div class="row c">${btn('again','play','Tocar de novo para todos')}</div><button class="btn pri" id="nx">${last?c===n-1?'Ir para a votação':'Próxima corrente':k===n-2?'Ver o chute':'Próxima pessoa'}</button>`:`<p class="cap">${esc(pl(S.host).name)} controla a revelação</p>`}`;
-  $('ctl').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>say3(c,+b.dataset.k));on('raw',()=>clip(e?.k).then(a=>a&&play(a,{seat:at(c,k)})));on('again',()=>patch({show:{c,k:last?n-2:k,n:rn+1}}));
-  on('nx',ev=>{ev.currentTarget.disabled=true;last?c===n-1?patch({phase:'vote'}):patch({show:{c:c+1,k:0,n:1}}):patch({show:{c,k:k+1,n:1}})});
-  if(first){if(last){stopPlay();g.ok?(beep([[523,.12],[659,.12],[784,.12],[1047,.3]]),confetti()):beep([[300,.2],[220,.35]])}else{stopPlay();drawWave([]);say3(c,k)}if(!k)for(let i=0;i<n-1;i++)clip(D().e?.[c]?.[i]?.k)}};
-const drawVote=()=>{const n=N(),my=D().v?.[pid],hum=D().order.filter(i=>!pl(i).bot&&pl(i).on!==false),cnt=hum.filter(i=>D().v?.[i]).length,k='vote'+[S.game,my,cnt,hum.length].join();if(vkey===k)return;if(!vkey.startsWith('vote')){stopPlay();drawWave([])}vkey=k;clearInterval(clock);
-  const it=[];for(let c=0;c<n;c++)for(let s=1;s<n-1;s++)if(!D().e?.[c]?.[s]?.skip)it.push([c,s]);const inn=D().order.includes(pid);
-  $('screen').innerHTML=`<h2>Melhor imitação da rodada</h2><p>Quem ganhar leva mais ${BEST} pontos. ${cnt} de ${hum.length} já votaram.</p>`;
-  $('ctl').innerHTML=`<div class="votes">${it.map(([c,s])=>{const id=at(c,s),v=c+'-'+s;return`<div class="vote ${my===v?'my':''}"><button class="btn sm" data-p="${v}" aria-label="Ouvir ${esc(pl(id).name)}">${IC.play}</button><div><b>${esc(pl(id).name)}</b><br>${esc(word(c))}</div>${id!==pid&&inn?`<button class="btn sm ${my===v?'ok':''}" data-v="${v}">${my===v?'Seu voto':'Votar'}</button>`:''}</div>`}).join('')}</div>${isHost()?`<button class="btn pri" id="nx">${cnt<hum.length?'Encerrar votação':'Ver o placar'}</button>`:''}`;
-  $('ctl').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>say3(...b.dataset.p.split('-').map(Number)));$('ctl').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>put('v',pid,b.dataset.v));on('nx',e=>{e.currentTarget.disabled=true;closeVote()})};
+/* show: c = corrente, k = até quem já revelou, n = quantas vezes o criador deu play, p = de quem é o áudio, m = 'raw' (como gravou) ou 'rev' (desvirado) */
+const sayAll=(c,p,m)=>{const e=D().e?.[c]?.[p],v=vkey;if(e)clip(e.k).then(a=>a&&v===vkey&&play(a,{rev:p>0&&(m!=='raw'||!!e.v),seat:at(c,p)}))};
+const drawShow=()=>{const{c,k,n:rn,p,m}=S.show,n=N(),g=D().g?.[c]||{},last=k===n-1,h=isHost(),key='show'+[S.game,c,k,rn,h].join();drawPair();if(vkey===key)return;const nova=showN!==key;vkey=key;showN=key;clearInterval(clock);const who=pl(at(c,k)),e=D().e?.[c]?.[k],f=document.activeElement?.id,
+    tell=(p,m)=>patch({show:{c,k,n:rn+1,p,m}}),go=(c,k)=>patch({show:{c,k,n:0}});
+  $('screen').innerHTML=`<p>Corrente ${c+1} de ${n}. A palavra era</p><div class="word">${esc(word(c))}</div>${last?`<p>${esc(who.name)} escreveu</p><div class="gs ${g.ok?'yes':'no'}">${esc(g.t?.at(-1)||'nada')}</div><p>${g.ok?`Acertou! ${+g.pts} pontos, e ${TEAM} para cada um do grupo.`:'Não foi dessa vez.'}</p>`:`<p>${k?`Agora, a imitação de ${esc(who.name)}`:`${esc(who.name)} falou`}${e?.skip?' (não gravou a tempo)':e?.v?' (falou normal, o jogo virou)':''}</p>`}`;
+  const av=i=>`${h?`<button id="pa${i}" data-k="${i}" ${i>k?'disabled':''}`:`<div data-k="${i}"`} class="pp ${i>k?'off':''} ${i===(rn?p:k)?'now':''}" ${h?`aria-label="Tocar ${esc(pl(at(c,i)).name)} para todos"`:''}>${ch(pl(at(c,i)).av)}</${h?'button':'div'}>`;
+  $('ctl').innerHTML=`<div class="path">${[...Array(n-1)].map((_,i)=>av(i)).join('<b>›</b>')}</div>
+   ${h?`${last?'':`<div class="row c">${k&&!e?.v?btn('raw','rev','Como foi gravado')+btn('dev','play','Desvirado','ok'):btn('dev','play','Tocar para todos','ok')}</div>`}<button class="btn pri" id="nx">${last?c===n-1?'Ir para a votação':'Próxima corrente':k===n-2?'Ver o chute':'Próxima pessoa'}</button>`:''}
+   <p class="cap">${rn?`Tocando ${esc(pl(at(c,p)).name)}${p?m==='raw'?', como foi gravado':', desvirado':''}`:h?last?'Toque num personagem para todos ouvirem de novo':'Seu play toca para todo mundo':`${esc(pl(S.host).name)} dá o play para todo mundo`}</p>`;
+  if(h){$('ctl').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>tell(+b.dataset.k,'rev'));on('raw',()=>tell(k,'raw'));on('dev',()=>tell(k,'rev'));
+    on('nx',ev=>{ev.currentTarget.disabled=true;last?c===n-1?patch({phase:'vote'}):go(c+1,0):go(c,k+1)});if(f)$(f)?.focus()}
+  if(!nova)return;stopPlay();if(rn)sayAll(c,p,m);else{drawWave([]);if(last)g.ok?(beep([[523,.12],[659,.12],[784,.12],[1047,.3]]),confetti()):beep([[300,.2],[220,.35]]);
+    if(!k)for(const x of[c,c+1])for(let i=0;x<n&&i<n-1;i++)clip(D().e?.[x]?.[i]?.k)}};
+/* votação: só termina quando votou todo mundo que está na sala e tem em quem votar */
+const cand=()=>{const n=N(),o=[];for(let c=0;c<n;c++)for(let s=1;s<n-1;s++){const e=D().e?.[c]?.[s];if(e&&!e.skip)o.push([c,s])}return o};
+const voters=()=>{const it=cand();return D().order.filter(i=>!pl(i).bot&&S.players?.[i]&&pl(i).on!==false&&it.some(([c,s])=>at(c,s)!==i))};
+const drawVote=()=>{const my=D().v?.[pid],hum=voters(),no=hum.filter(i=>!D().v?.[i]),cnt=hum.length-no.length,k='vote'+[S.game,my,no,hum.length].join();if(vkey===k)return;if(!vkey.startsWith('vote')){stopPlay();drawWave([])}vkey=k;clearInterval(clock);
+  const it=cand(),inn=D().order.includes(pid);
+  $('screen').innerHTML=`<h2>Melhor imitação da rodada</h2><p>Quem ganhar leva mais ${BEST} pontos. ${cnt} de ${hum.length} já votaram.</p><p><b>${no.length?'Falta votar: '+no.map(i=>esc(pl(i).name)).join(', '):'Todo mundo votou!'}</b></p>`;
+  $('ctl').innerHTML=`<div class="votes">${it.map(([c,s])=>{const id=at(c,s),v=c+'-'+s;return`<div class="vote ${my===v?'my':''}"><button class="btn sm" data-p="${v}" aria-label="Ouvir ${esc(pl(id).name)}">${IC.play}</button><div><b>${esc(pl(id).name)}</b><br>${esc(word(c))}</div>${id!==pid&&inn?`<button class="btn sm ${my===v?'ok':''}" data-v="${v}">${my===v?'Seu voto':'Votar'}</button>`:''}</div>`}).join('')}</div>`;
+  $('ctl').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>say3(...b.dataset.p.split('-').map(Number)));$('ctl').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>put('v',pid,b.dataset.v))};
 const confetti=()=>{for(let i=0;i<44;i++){const e=document.createElement('i');e.className='cf';e.style.cssText=`left:${rnd(100)}vw;background:${['#f5296b','#2b6ff2','#18b37e','#fff'][i%4]};animation-delay:${rnd(600)}ms`;document.body.append(e);setTimeout(()=>e.remove(),3200)}};
 const chain=async(c,b)=>{for(let k=0;k<N()-1;k++){const a=await clip(D().e?.[c]?.[k]?.k);if(!a||!b.isConnected)continue;await new Promise(r=>{play(a,{rev:k>0,seat:at(c,k)});if(cur)cur.done=r;else r()});if(b.dataset.stop){delete b.dataset.stop;return}await sleep(180)}};
 const drawEnd=()=>{show('end');const k='end'+S.game+isHost();if(vkey===k)return;vkey=k;clearInterval(clock);stopPlay();const d=D(),r=[...d.order].sort((a,b)=>pl(b).pts-pl(a).pts),top=pl(r[0]).pts,w=r.filter(i=>pl(i).pts===top);
