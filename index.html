@@ -93,7 +93,7 @@ label{font-weight:800;display:block;margin-bottom:5px}
 #end .card{width:min(100%,760px)}#end h2{margin-bottom:14px}
 .log{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;border-top:3px dashed #d9d3e4;padding:12px 0}
 .log b{font:400 20px "Lilita One",sans-serif}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:16px;padding:12px 20px;max-width:min(92vw,560px);width:max-content;font-weight:800;z-index:20;text-align:center}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:16px;padding:12px 20px;max-width:min(92vw,560px);width:max-content;font-weight:800;z-index:20;text-align:center}
 #net{background:var(--pink);color:#fff;text-align:center;font-weight:800;padding:8px 16px}
 .cf{position:fixed;top:-20px;width:12px;height:18px;z-index:15;pointer-events:none;animation:fall 2.4s linear forwards}
 .ch .mo{transform-box:fill-box;transform-origin:center;transform:scaleY(var(--m,.3))}
@@ -125,7 +125,7 @@ label{font-weight:800;display:block;margin-bottom:5px}
     <div><label for="name">Seu apelido</label><input id="name" maxlength="14" autocomplete="off" placeholder="Como te chamam?"></div>
     <button class="btn pri" id="create">Criar sala privada</button>
     <button class="btn ok" id="back" hidden></button>
-    <div class="or"><input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="Código" aria-label="Código da sala"><button class="btn blue" id="join">Entrar</button></div>
+    <div class="or"><input id="code" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" enterkeyhint="go" placeholder="Código" aria-label="Código da sala"><button class="btn blue" id="join">Entrar</button></div>
     <div class="row c"><claude-share></claude-share></div>
   </div>
   <div class="how">
@@ -171,7 +171,7 @@ const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').re
 const lev=(a,b)=>{let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const q=[i];for(let j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]!==b[j-1]));p=q}return p[b.length]};
 const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const merge=(a,b)=>{const o={...a};for(const k in b)o[k]=isObj(b[k])&&isObj(o[k])?merge(o[k],b[k]):b[k];return o};
-let tt;const toast=(m,ms=4500)=>{$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms)};
+let tt;const toast=(m,ms=4500)=>{$('toast').textContent=m;$('toast').hidden=false;$('toast').style.top=14+(window.visualViewport?.offsetTop||0)+'px';clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms)};
 const banner=m=>{$('net').hidden=!m;$('net').textContent=m||''};
 
 /* ---------- desenhos ---------- */
@@ -212,12 +212,18 @@ const drawWave=(v,rec)=>{const w=$('wave');w.className='wave'+(rec?' rec':'');if
 const mouthOf=(seat,v)=>{const e=document.querySelector(`[data-ch="${seat}"]`)||$('pl'+seat);e?.style.setProperty('--m',Math.max(.3,Math.min(1.35,.3+v*2.4)))};
 const level=(an,b)=>{an.getFloatTimeDomainData(b);let s=0;for(const x of b)s+=x*x;return Math.sqrt(s/b.length)*2};
 const stopPlay=()=>{if(cur){const c=cur;cur=null;try{c.src.stop()}catch{}cancelAnimationFrame(c.raf);$('deck').classList.remove('fwd','rev');mouthOf(c.seat,0);tune()}};
+/* deixa mais lento sem engrossar a voz: repete pedacinhos no ponto em que a onda melhor se encaixa (WSOLA) */
+const stretch=(x,rate)=>{const F=640,Hs=320,R=170,n=Math.floor(x.length/rate),o=new Float32Array(n+F),at=i=>i>=0&&i<x.length?x[i]:0;let pos=0;
+  for(let k=0;k*Hs<n;k++){const want=Math.round(k*Hs*rate);let best=want;
+    if(k){let top=-Infinity;const nat=pos+Hs;for(let s=want-R;s<=want+R;s+=2){let c=0,e=1;for(let i=0;i<Hs;i+=4){const v=at(s+i);c+=v*at(nat+i);e+=v*v}c/=Math.sqrt(e);if(c>top){top=c;best=s}}}
+    pos=best;for(let i=0;i<F;i++)o[k*Hs+i]+=at(pos+i)*(.5-.5*Math.cos(2*Math.PI*i/F))*(k||i>=Hs?1:0)+(!k&&i<Hs?at(i):0)}
+  return Int16Array.from(o.subarray(0,n),v=>Math.max(-32768,Math.min(32767,v)))};
 const play=(pcm,{rev=false,rate=1,seat=1}={})=>{
-  if(recing)return;stopPlay();session('playback');const c=ctx(),d=rev?pcm.slice().reverse():pcm,buf=c.createBuffer(1,d.length,RATE),f=buf.getChannelData(0);
+  if(recing)return;stopPlay();session('playback');const c=ctx(),r0=rev?pcm.slice().reverse():pcm,d=rate===1?r0:stretch(r0,rate),buf=c.createBuffer(1,d.length,RATE),f=buf.getChannelData(0);
   for(let i=0;i<d.length;i++)f[i]=d[i]/32768;
-  const src=c.createBufferSource(),an=c.createAnalyser(),b=new Float32Array(512);an.fftSize=512;src.buffer=buf;src.playbackRate.value=rate;src.connect(an).connect(c.destination);
+  const src=c.createBufferSource(),an=c.createAnalyser(),b=new Float32Array(512);an.fftSize=512;src.buffer=buf;src.connect(an).connect(c.destination);
   drawWave(peaks(d));$('deck').classList.add(rev?'rev':'fwd');
-  const me=cur={src,seat,raf:0};tune();const t0=c.currentTime,dur=d.length/RATE/rate,bars=$('wave').children;
+  const me=cur={src,seat,raf:0};tune();const t0=c.currentTime,dur=d.length/RATE,bars=$('wave').children;
   const tick=()=>{if(cur!==me)return;const k=(c.currentTime-t0)/dur;for(let i=0;i<48;i++)bars[i].className=i/48<k?'p':'';mouthOf(seat,level(an,b));me.raf=requestAnimationFrame(tick)};
   src.onended=()=>{if(cur===me){for(const x of bars)x.className='p';stopPlay()}};src.start();tick()};
 /* ---------- musiquinha do lobby: piano composto e tocado por código ----------
@@ -367,8 +373,12 @@ const enter=async(btn,f)=>{if(busy)return;busy=true;const t=btn?.textContent;if(
   try{S=null;net=await(MODE==='db'?dbNet():p2pNet());await f()}catch(e){net?.close();net=null;S=null;seat=0;store('sessionStorage','sess',null);toast(e instanceof Err?e.message:'Algo deu errado. Tenta de novo.',7000);render()}
   finally{busy=false;if(btn){btn.textContent=t;btn.disabled=false}}};
 $('create').onclick=e=>named()&&enter(e.currentTarget,async()=>{seat=1;const A='BCDFGHJKMNPQRSTVWXZ';let c='';for(let i=0;i<5;i++)c+=A[rnd(A.length)];await net.create(c,me())});
-$('join').onclick=e=>{const c=$('code').value.toUpperCase().replace(/[^A-Z]/g,'');if(!named())return;if(c.length!==5){toast('O código tem 5 letras.');$('code').focus();return}enter(e.currentTarget,()=>net.join(c,me()))};
-$('code').onkeydown=e=>e.key==='Enter'&&$('join').click();
+$('join').onclick=e=>{const c=cleanCode($('code').value);if(!named())return;if(c.length!==5){toast('O código tem 5 letras.');$('code').focus();return}enter(e.currentTarget,()=>net.join(c,me()))};
+$('code').onkeydown=e=>{if(e.key==='Enter')$('join').click()};
+/* aceita o código digitado, com espaços, em minúsculas ou o link inteiro colado */
+const cleanCode=v=>{const m=v.match(/#([a-z]{5})\b/i);return(m?m[1]:v.replace(/[^a-z]/gi,'')).toUpperCase().slice(0,5)};
+$('code').oninput=e=>{if(e.isComposing)return;const v=cleanCode(e.target.value);if(v!==e.target.value)e.target.value=v};
+$('code').onfocus=e=>{const t=e.target,v=t.value;if(v)setTimeout(()=>t.value===v&&t.select(),0)};
 const leave=async()=>{stopPlay();recing?.stop();const n=net,p2=S?.phase==='lobby'&&seat===2;if(n)await n.patch(p2?{p2:null}:{gone:seat}).catch(()=>{});n?.close();net=null;S=null;seat=0;banner('');store('sessionStorage','sess',null);store('localStorage','last',null);if(location.hash)history.replaceState(null,'',location.pathname+location.search);render()};
 $('leave').onclick=e=>{const b=e.currentTarget;if(b.dataset.s){delete b.dataset.s;b.textContent='Sair';leave()}else{b.dataset.s=1;b.textContent='Sair mesmo?';setTimeout(()=>{delete b.dataset.s;b.textContent='Sair'},3000)}};
 const resume=(l,btn)=>enter(btn,()=>{const m={...me(),id:l.pid||pid};if(MODE==='p2p'&&l.seat===1&&l.s){seat=1;return net.create(l.code,m,l.s)}return net.join(l.code,m)});
