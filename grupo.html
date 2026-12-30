@@ -273,7 +273,7 @@ ${[26,48,34].map((h,i)=>`<rect x="${212+i*13}" y="${84-h/2}" width="8" height="$
 
 /* ---------- áudio ---------- */
 let ac,cur=null,recing=null;
-const ctx=()=>{ac??=new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume();return ac};
+const ctx=()=>{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();ac.onstatechange=()=>drawMus()}if(ac.state!=='running')ac.resume();return ac};
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 const toB64=a=>{const b=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};
 const fromB64=s=>{const t=atob(s),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return new Int16Array(b.buffer,0,b.length>>1)};
@@ -316,15 +316,16 @@ const RM=22050,compose=()=>{const b=60/BPM,n=Math.round(SONG.length*4*b*RM),o=ne
   const d=Math.round(.11*RM),wet=new Float32Array(n);for(let i=0;i<n;i++)wet[i]=o[i]+.16*o[(i-d+n)%n]+.09*o[(i-2*d-331+n)%n];
   let pk=0;for(const x of wet)pk=Math.max(pk,Math.abs(x));for(let i=0;i<n;i++)wet[i]*=.9/pk;return wet};
 let song=null,mus=null,musT,musPos=0,tapped=false,musOn=store('localStorage','mus')!==false;
-const drawMus=()=>{$('mus').textContent='Música: '+(musOn?'ligada':'desligada');$('mus').setAttribute('aria-pressed',musOn)};
+/* o navegador só deixa sair som depois de um toque: até lá o botão convida a tocar, em vez de dizer que está ligada */
+let acordou=-1e9;const drawMus=()=>{const soa=tapped&&ac?.state==='running';$('mus').textContent=!musOn?'Música: desligada':soa?'Música: ligada':'Tocar música';$('mus').setAttribute('aria-pressed',musOn&&soa)};
 /* decide sozinha se deve tocar: só no início e na sala, nunca junto com gravação ou áudio do jogo */
 const tune=()=>{clearTimeout(musT);const go=musOn&&tapped&&!document.hidden&&!recing&&!cur&&(!S||S.phase==='lobby');
   if(!go){if(mus){const m=mus,t=ac.currentTime;mus=null;musPos=(m.off+t-m.t0)%song.duration;m.g.gain.cancelScheduledValues(t);m.g.gain.setTargetAtTime(0,t,.02);m.src.stop(t+.12)}return}
   if(!mus)musT=setTimeout(()=>{if(mus)return;session('ambient');const c=ctx();if(!song){const d=compose();song=c.createBuffer(1,d.length,RM);song.getChannelData(0).set(d)}
     const src=c.createBufferSource(),g=c.createGain(),t=c.currentTime;src.buffer=song;src.loop=true;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(VOL,t+.5);src.connect(g).connect(c.destination);src.start(t,musPos);mus={src,g,t0:t,off:musPos}},250)};
-for(const e of['click','touchend','keydown'])addEventListener(e,()=>{if(tapped&&ac?.state==='running')return;tapped=true;ctx();tune()},true);
+for(const e of['click','touchend','keydown'])addEventListener(e,()=>{if(tapped&&ac?.state==='running')return;tapped=true;acordou=performance.now();ctx();drawMus();tune()},true);
 addEventListener('visibilitychange',()=>tune(),true);
-$('mus').onclick=()=>{musOn=!musOn;store('localStorage','mus',musOn);drawMus();tune()};drawMus();
+$('mus').onclick=()=>{if(!musOn||performance.now()-acordou>700)musOn=!musOn;store('localStorage','mus',musOn);drawMus();tune()};drawMus();
 /* ---------- "clac" dos botões: pecinha de madeira/plástico encaixando ----------
    CLAC = volume; tom maior = mais agudo. Nunca toca durante uma gravação. */
 const CLAC=.5,knock=sr=>{const n=Math.floor(sr*.07),o=new Float32Array(n);
