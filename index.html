@@ -145,6 +145,8 @@ label{font-weight:800;display:block;margin-bottom:5px}
 #vin.junta span svg{animation:pulo .32s ease-in-out .85s infinite alternate}#vin.junta span:nth-of-type(even) svg{animation-delay:.69s}@keyframes pulo{to{transform:translateY(-7%) rotate(5deg)}}
 #vin.abre .p1{transform:translateX(-101%)}#vin.abre .p2{transform:translateX(101%)}#vin.abre i{transition:transform .55s var(--sair) .06s}#vin.abre .e{transform:translateX(-95vw) rotate(-120deg)}#vin.abre .d{transform:translateX(95vw) rotate(120deg)}#vin.abre span{transition:transform .55s var(--sair)}
 #vin b{position:absolute;left:50%;top:50%;translate:-50% -50%;background:#fff;border:4px solid var(--ink);border-radius:99px;padding:8px 22px;font:400 24px "Lilita One",sans-serif;visibility:hidden}#vin.junta b{animation:mostra 0s 2.5s forwards}@keyframes mostra{to{visibility:visible}}
+/* aparelho com animações desligadas (comum no Windows): a vinheta só aparece e some, sem nada voando */
+@media(prefers-reduced-motion:reduce){#vin{opacity:0;transition:opacity .4s!important}#vin.junta{opacity:1}#vin.seco{transition:none!important}#vin i{transform:none!important}#vin span{transform:rotate(var(--g))!important}#vin.junta b{animation:mostra 0s 2.5s forwards!important}}
 </style>
 </head>
 <body>
@@ -425,9 +427,11 @@ const soprar=(c,t,l,a,b,v)=>{const n=c.createBuffer(1,Math.floor(c.sampleRate*l)
 const batida=(c,t,f,v)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f/3,t+.12);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.2)};
 /* sem toque na página o navegador segura o som; aí é melhor não tocar do que tocar atrasado */
 const somVin=abre=>{try{const c=ctx();setTimeout(()=>{if(c.state!=='running')return;const t=c.currentTime+.01;if(abre){soprar(c,t,.5,1800,260,.4);batida(c,t+.5,140,.4)}else{soprar(c,t,.5,300,1800,.35);[.34,.42,.51,.59].forEach((x,i)=>batida(c,t+x,190+i*70,.35))}},40)}catch{}};
-const vinheta=()=>{const V=$('vin'),seco=V.classList.contains('seco');if(vinOn||matchMedia('(prefers-reduced-motion:reduce)').matches){if(!vinOn)V.className='';return null}
+const vinheta=()=>{const V=$('vin'),seco=V.classList.contains('seco');if(vinOn)return null;
   vinOn=true;document.activeElement?.blur?.();const t0=performance.now()-(seco?800:0);if(!seco){somVin();V.className='on';void V.offsetWidth;V.classList.add('junta')}
-  return{junta:sleep(seco?0:520),async abre(ok){while(performance.now()-t0<1220||ok&&!S&&performance.now()-t0<9000)await sleep(60);
+  /* em PC lento a animação atrasa: só segue quando a tela está mesmo coberta */
+  const coberta=async()=>{await sleep(seco?0:500);while(performance.now()-t0<2500&&(V.querySelector('.p1').getBoundingClientRect().right<innerWidth/2-2||+getComputedStyle(V).opacity<.98))await sleep(30)};
+  return{junta:coberta(),async abre(ok){while(performance.now()-t0<1220||ok&&!S&&performance.now()-t0<9000)await sleep(60);
     scrollTo(0,0);V.classList.remove('seco');void V.offsetWidth;somVin(true);V.classList.remove('junta');V.classList.add('abre');await sleep(640);V.className='';vinOn=false}}};
 addEventListener('pageshow',e=>{if(e.persisted){$('vin').className='';vinOn=false}});
 
