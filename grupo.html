@@ -28,7 +28,7 @@ input{font:800 18px Nunito,sans-serif;color:var(--ink);background:#fff;border:4p
 input::placeholder{color:#746e83}
 label{font-weight:800;display:block;margin-bottom:5px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row.c{justify-content:center}
-.top{display:flex;justify-content:flex-end;margin-bottom:10px}
+.top{display:flex;justify-content:space-between;margin-bottom:10px}#mus{margin-left:auto}#out::before,#leave::before{content:'‹';margin-right:-2px}
 /* início */
 #home{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:center}
 .logo{font-size:clamp(76px,13vw,142px);color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;text-align:center;letter-spacing:.01em;line-height:.9}
@@ -64,7 +64,7 @@ label{font-weight:800;display:block;margin-bottom:5px}
 .tip{background:var(--soft);border-radius:14px;padding:11px 14px;font-size:15px;margin:16px 0}
 /* jogo */
 .hud{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
-.hud b{font:400 20px "Lilita One",sans-serif}
+#leave{order:-1}.hud b{font:400 20px "Lilita One",sans-serif}
 .stage{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) minmax(0,190px);gap:18px;align-items:end}
 .pl{position:relative;text-align:center;padding-bottom:4px}
 .pl svg.ch{width:100%;height:auto;aspect-ratio:1;display:block}
@@ -156,7 +156,7 @@ body>.bub{position:absolute}.stage .rl{font-weight:800;background:#fff;border:3p
 <body>
 <div id="net" role="status" hidden></div>
 <main>
-<div class="top" id="top"><button class="btn sm" id="mus" aria-pressed="true"></button></div>
+<div class="top" id="top"><button class="btn sm" id="out" hidden>Sair</button><button class="btn sm" id="mus" aria-pressed="true"></button></div>
 <section id="home">
   <div>
     <h1 class="logo">Alaf!</h1>
@@ -428,6 +428,10 @@ const paraFesta=()=>{festaN++;clearTimeout(festaT);if(!festa)return;const f=fest
 const comemora=()=>{paraFesta();const n=festaN,t0=performance.now();festaT=setTimeout(()=>{confetti();festaT=setTimeout(confetti,1500)},3000);
   preparaFesta().then(d=>{if(n!==festaN||recing)return;session('playback');const c=ctx(),b=c.createBuffer(1,d.length,22050),s=c.createBufferSource(),g=c.createGain(),late=(performance.now()-t0)/1000;b.getChannelData(0).set(d);s.buffer=b;g.gain.value=FEST;s.connect(g).connect(c.destination);s.start(0,late>.12?late:0);festa={s,g}}).catch(()=>{})};
 
+/* ---------- dificuldade: pelo número de sílabas da palavra ---------- */
+const LV={facil:['Fácil',1,3],medio:['Médio',4,4],dificil:['Difícil',5,99]};
+const syl=w=>w.toLowerCase().split(/[\s-]+/).reduce((a,x)=>a+Math.max(1,(x.replace(/([qg])u(?=[eiéíêaáoó])/g,'$1').replace(/ão|ãe|õe|ai|ei|oi|ui|au|eu|iu|ou|éu|ói|éi/g,'a').match(/[aeiouyáéíóúâêôãõ]/g)||[]).length),0);
+
 /* ---------- robôs: voz sintética e imitação torta ---------- */
 const VOW={a:[800,1250,2500],e:[470,1850,2600],i:[300,2250,3000],o:[480,880,2500],u:[320,760,2400]};
 const robo=(word,f0=130)=>{let w=word.toLowerCase().replace(/[ãâá]/g,'a').replace(/[éê]/g,'e').replace(/í/g,'i').replace(/[óôõ]/g,'o').replace(/ú/g,'u').replace(/ç/g,'s').replace(/ch/g,'x').replace(/nh/g,'ni').replace(/lh/g,'li').replace(/qu(?=[ei])/g,'k').replace(/gu(?=[ei])/g,'G').replace(/c(?=[ei])/g,'s').replace(/g(?=[ei])/g,'j').replace(/ss/g,'s').replace(/rr|\br/g,'H').replace(/\bh/g,'').replace(/[cq]/g,'k').replace(/y/g,'i').replace(/w/g,'u').replace(/o\b/g,'u').replace(/e\b/g,'i');
@@ -534,8 +538,8 @@ $('code').oninput=e=>{if(e.isComposing)return;const v=cleanCode(e.target.value);
 $('code').onfocus=e=>{const t=e.target,v=t.value;if(v)setTimeout(()=>t.value===v&&t.select(),0)};
 const leave=async()=>{const n=net;if(isHost()){closing=true;for(let i=0;driving&&i<40;i++)await sleep(100);await n.end().catch(()=>{})}else if(n)await n.patch({players:{[pid]:inGame()?{on:false}:null}}).catch(()=>{});forget();closing=false};
 const inGame=()=>S&&S.phase!=='lobby'&&D().order?.includes(pid);
-const askLeave=e=>{const b=e.currentTarget;if(b.dataset.s)leave();else{b.dataset.s=1;b.textContent=isHost()?'Fechar a sala?':'Sair mesmo?';setTimeout(()=>{delete b.dataset.s;b.textContent='Sair'},3000)}};
-$('leave').onclick=askLeave;
+const askLeave=e=>{const b=e.currentTarget;if(b.dataset.s||b.id==='out'&&!(isHost()&&Object.values(P()).some(x=>!x.bot&&x!==P()[pid]))){delete b.dataset.s;b.textContent='Sair';leave()}else{b.dataset.s=1;b.textContent=isHost()?'Fechar a sala?':'Sair mesmo?';setTimeout(()=>{delete b.dataset.s;b.textContent='Sair'},3000)}};
+$('leave').onclick=$('out').onclick=askLeave;
 const resume=(l,btn)=>enter(btn,()=>{pid=okId(l.pid)||pid;store('sessionStorage','gpid',pid);return MODE==='p2p'&&l.s?.host===pid?net.create(l.code,me(),l.s):net.join(l.code,me())});
 
 /* ---------- regras ----------
@@ -544,8 +548,7 @@ const resume=(l,btn)=>enter(btn,()=>{pid=okId(l.pid)||pid;store('sessionStorage'
    A fita só vira duas vezes: depois do primeiro e antes do último.
    Quem está no meio e falou a palavra normal avisa ao mandar: o clipe é guardado já virado (v:true),
    então o próximo e o último sempre recebem do lado certo.                    */
-const LV={facil:['Fácil',1,3],medio:['Médio',4,4],dificil:['Difícil',5,99]},PTS=[10,7,4],TEAM=3,HINT=2,BEST=5;
-const syl=w=>w.toLowerCase().split(/[\s-]+/).reduce((a,x)=>a+Math.max(1,(x.replace(/([qg])u(?=[eiéíêaáoó])/g,'$1').replace(/ão|ãe|õe|ai|ei|oi|ui|au|eu|iu|ou|éu|ói|éi/g,'a').match(/[aeiouyáéíóúâêôãõ]/g)||[]).length),0);
+const PTS=[10,7,4],TEAM=3,HINT=2,BEST=5;
 const pool=c=>{const[,lo,hi]=LV[c.level],o=[];for(const t of c.themes)for(const w of THEMES[t]?.[1]||[]){const n=syl(w);if(n>=lo&&n<=hi)o.push({w,t})}return o};
 const pickWords=(c,n,no=[])=>{const a=pool(c).filter(x=>!no.includes(x.w)),o=[];while(o.length<n&&a.length)o.push(a.splice(rnd(a.length),1)[0]);return o.map(x=>({w:enc(x.w),t:x.t}))};
 const N=()=>D().order.length,at=(c,s)=>{const o=D().order;return o[(c+s)%o.length]},pl=id=>S.players?.[id]||{name:'Alguém',av:4,pts:0};
@@ -577,7 +580,7 @@ const closeVote=()=>{const d=D(),sc={},v={};for(const id of d.order)sc[id]=0;for
 
 /* ---------- telas ---------- */
 let vkey='',lkey='',pkey='',L={k:''},clock,sayN=0,lastPhase='',showN='';
-const show=id=>{const novo=$(id).hidden;$('top').hidden=id==='game'||id==='end';for(const x of['home','lobby','game','end'])$(x).hidden=x!==id;if(novo)entra($(id))};
+const show=id=>{const novo=$(id).hidden;$('top').hidden=id==='game'||id==='end';$('out').hidden=id!=='lobby';for(const x of['home','lobby','game','end'])$(x).hidden=x!==id;if(novo)entra($(id))};
 const vit=n=>n?`venceu ${n} ${n>1?'rodadas':'rodada'}`:'';
 const btn=(id,ic,t,c='')=>`<button class="btn sm ${c}" id="${id}">${ic?IC[ic]:''}<span>${t}</span></button>`,on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
 const drawHome=()=>{show('home');let l=store('localStorage','glast');if(l&&Date.now()-l.t>HORA){store('localStorage','glast',null);l=null}$('back').hidden=!l;if(l)$('back').textContent='Voltar para a sala '+l.code;$('back').onclick=e=>resume(l,e.currentTarget)};
@@ -586,14 +589,14 @@ const BOTS=['Bipe','Zica','Pixel','Tuim','Lata'];
 const drawLobby=()=>{show('lobby');drawChat();const ps=P(),k=JSON.stringify([ps,S.cfg]);if(k===lkey||recing)return;lkey=k;const h=isHost(),c=S.cfg,dis=h?'':'disabled',ids=Object.keys(ps),f=document.activeElement?.id,
   no=ids.filter(i=>!ps[i].bot&&!ps[i].mic&&ps[i].on!==false),ready=ids.length>=MINP&&!no.length,few=pool(c).length<MAXP;
   const opt=(id,v,cur,t)=>`<button class="chip" id="o-${id}-${v}" data-o="${id}" data-v="${v}" aria-pressed="${cur}" ${dis}>${t}</button>`;
-  lob(`<div class="card"><h2>Código da sala</h2><div class="code">${esc(S.code)}</div><div class="row">${btn('copy','',inviteUrl()?'Copiar link do convite':'Copiar código')}<button class="btn sm" id="out">Sair</button></div>
+  lob(`<div class="card"><h2>Código da sala</h2><div class="code">${esc(S.code)}</div><div class="row">${btn('copy','',inviteUrl()?'Copiar link do convite':'Copiar código')}</div>
   <div class="seats">${[...Array(MAXP)].map((_,i)=>{const id=ids[i],x=ps[id];return x?`<div class="seat" data-ch="${id}">${ch(x.av)}<b>${esc(x.name)}</b><small>${x.on===false?'Caiu':x.bot?'Robô':x.mic?'Pronto':'Sem microfone'}${id===pid?' (você)':''}</small>${x.w?`<small class="vit">${vit(+x.w)}</small>`:''}${h&&id!==pid?`<button class="kick" data-kick="${id}" aria-label="Tirar ${esc(x.name)}">×</button>`:''}</div>`:i===ids.length&&h?`<button class="seat empty" id="bot"><b>+ Robô</b><small>para completar</small></button>`:'<div class="seat empty"><small>Vazio</small></div>'}).join('')}</div>
   <button class="btn ${ps[pid].mic?'':'pri'}" id="mic" style="width:100%">${IC.mic}<span>${ps[pid].mic?'Testar microfone de novo':'Testar meu microfone'}</span></button><p style="margin-top:12px">Fale por até 3 segundos e ouça sua voz ao contrário.</p></div>`,`<div class="card"><h2>Dificuldade</h2><div class="chips">${Object.entries(LV).map(([i,x])=>opt('level',i,c.level===i,x[0])).join('')}</div>
   <h2>Palavras</h2><div class="chips">${opt('own','0',!c.own,'O jogo sorteia')}${opt('own','1',!!c.own,'Cada um inventa')}</div>
   <div ${c.own?'hidden':''}><h2>Temas</h2><div class="chips">${Object.entries(THEMES).map(([i,t])=>opt('themes',i,c.themes.includes(i),t[0])).join('')}</div></div>
   <h2>Gravações por vez</h2><div class="chips">${[1,2,3].map(n=>opt('takes',n,c.takes===n,n)).join('')}</div><h2>Tempo por etapa</h2><div class="chips">${[30,45,60,90].map(n=>opt('time',n,c.time===n,n+'s')).join('')}</div>
   ${h?`<button class="btn pri" id="go" style="width:100%" ${ready&&!(few&&!c.own)?'':'disabled'}>${ids.length<MINP?`Faltam ${MINP-ids.length} para começar`:no.length?'Falta o microfone de '+esc(ps[no[0]].name):few&&!c.own?'Escolha mais temas':'Começar'}</button>`:`<p><b>${esc(pl(S.host).name)} ajusta e começa o jogo.</b></p>`}</div>`);drawChat();
-  on('copy',async()=>{const u=inviteUrl()||S.code;try{await navigator.clipboard.writeText(u);toast('Copiado! Manda no grupo.')}catch{toast(u,12000)}});on('out',askLeave);
+  on('copy',async()=>{const u=inviteUrl()||S.code;try{await navigator.clipboard.writeText(u);toast('Copiado! Manda no grupo.')}catch{toast(u,12000)}});
   on('mic',async e=>{const b=e.currentTarget.querySelector('span');if(recing){recing.stop();return}const a=await record({max:3,seat:pid,onstart:()=>b.textContent='Gravando… toque para parar'});lkey='';if(a){await patch({players:{[pid]:{mic:true}}});play(a,{rev:true,seat:pid})}render()});
   if(h){on('bot',()=>{const used=ids.map(i=>ps[i].name),avs=ids.map(i=>ps[i].av),name=BOTS.find(b=>!used.includes(b))||'Robô',free=CH.map((_,i)=>i).filter(i=>!avs.includes(i));patch({players:{['b'+Math.random().toString(36).slice(2,9).padEnd(5,'0')]:{name,av:free[rnd(free.length)],bot:true,pts:0,on:true}}})});
     $('lobby').querySelectorAll('[data-kick]').forEach(b=>b.onclick=()=>patch({players:{[b.dataset.kick]:null}}));

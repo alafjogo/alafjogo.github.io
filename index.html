@@ -28,7 +28,7 @@ input{font:800 18px Nunito,sans-serif;color:var(--ink);background:#fff;border:4p
 input::placeholder{color:#746e83}
 label{font-weight:800;display:block;margin-bottom:5px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row.c{justify-content:center}
-.top{display:flex;justify-content:flex-end;margin-bottom:10px}
+.top{display:flex;justify-content:space-between;margin-bottom:10px}#mus{margin-left:auto}#out::before,#leave::before{content:'‹';margin-right:-2px}
 /* início */
 #home{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;align-items:center}
 .logo{font-size:clamp(76px,13vw,142px);color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;text-align:center;letter-spacing:.01em;line-height:.9}
@@ -64,7 +64,7 @@ label{font-weight:800;display:block;margin-bottom:5px}
 .tip{background:var(--soft);border-radius:14px;padding:11px 14px;font-size:15px;margin:16px 0}
 /* jogo */
 .hud{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
-.hud b{font:400 20px "Lilita One",sans-serif}
+#leave{order:-1}.hud b{font:400 20px "Lilita One",sans-serif}
 .stage{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) minmax(0,190px);gap:18px;align-items:end}
 .pl{position:relative;text-align:center;padding-bottom:4px}
 .pl svg.ch{width:100%;height:auto;aspect-ratio:1;display:block}
@@ -142,7 +142,7 @@ label{font-weight:800;display:block;margin-bottom:5px}
 <body>
 <div id="net" role="status" hidden></div>
 <main>
-<div class="top" id="top"><button class="btn sm" id="mus" aria-pressed="true"></button></div>
+<div class="top" id="top"><button class="btn sm" id="out" hidden>Sair</button><button class="btn sm" id="mus" aria-pressed="true"></button></div>
 <section id="home">
   <div>
     <h1 class="logo">Alaf!</h1>
@@ -413,6 +413,10 @@ const paraFesta=()=>{festaN++;clearTimeout(festaT);if(!festa)return;const f=fest
 const comemora=()=>{paraFesta();const n=festaN,t0=performance.now();festaT=setTimeout(()=>{confetti();festaT=setTimeout(confetti,1500)},3000);
   preparaFesta().then(d=>{if(n!==festaN||recing)return;session('playback');const c=ctx(),b=c.createBuffer(1,d.length,22050),s=c.createBufferSource(),g=c.createGain(),late=(performance.now()-t0)/1000;b.getChannelData(0).set(d);s.buffer=b;g.gain.value=FEST;s.connect(g).connect(c.destination);s.start(0,late>.12?late:0);festa={s,g}}).catch(()=>{})};
 
+/* ---------- dificuldade: pelo número de sílabas da palavra ---------- */
+const LV={facil:['Fácil',1,3],medio:['Médio',4,4],dificil:['Difícil',5,99]};
+const syl=w=>w.toLowerCase().split(/[\s-]+/).reduce((a,x)=>a+Math.max(1,(x.replace(/([qg])u(?=[eiéíêaáoó])/g,'$1').replace(/ão|ãe|õe|ai|ei|oi|ui|au|eu|iu|ou|éu|ói|éi/g,'a').match(/[aeiouyáéíóúâêôãõ]/g)||[]).length),0);
+
 /* ---------- rede: a mesma interface para os dois modos ----------
    db  = dentro do Claude (dados da página)
    p2p = site comum: navegadores ligados direto, via PeerJS            */
@@ -420,7 +424,7 @@ const MODE=window.claude?.use?'db':'p2p',PRE='alaf-jogo-v1-';
 const clips=new Map();let S=null,net=null,seat=0;
 const pid=store('sessionStorage','pid')||Math.random().toString(36).slice(2,12);store('sessionStorage','pid',pid);
 class Err extends Error{}
-const fresh=(code,me)=>({v:1,code,p1:me,p2:null,cfg:{themes:['comidas','animais','marcas','filmes','desenhos'],rounds:6,takes:1},phase:'lobby',game:1,round:0,s1:0,s2:0,used:[],log:[],say:null,gone:null});
+const fresh=(code,me)=>({v:1,code,p1:me,p2:null,cfg:{themes:['comidas','animais','marcas','filmes','desenhos'],level:'medio',rounds:6,takes:1},phase:'lobby',game:1,round:0,s1:0,s2:0,used:[],log:[],say:null,gone:null});
 const setState=s=>{S=s;store('sessionStorage','sess',{code:s.code,seat,s:MODE==='p2p'&&seat===1?semChat(s):null});store('localStorage','last',{code:s.code,seat,pid:s['p'+seat]?.id||pid,s:MODE==='p2p'&&seat===1?semChat(s):null});render()};
 
 const dbNet=async()=>{
@@ -454,7 +458,7 @@ const p2pNet=async()=>{
     const lost=()=>{if(!dead&&S?.p2)banner(friend()+' perdeu a conexão. Esperando voltar…')};
     const open=()=>{peer=new Peer(PRE+code,opt);
       peer.on('open',()=>{if(!S)setState(s);beat(lost);ok()});
-      peer.on('connection',c=>{c.on('data',m=>{if(!isObj(m))return;
+      peer.on('connection',c=>{c.on('data',m=>{if(dead||!isObj(m))return;
           if(m.t==='hello'){if(S.p2&&S.p2.id!==m.me.id){c.send({t:'full'});return}
             if(conn&&conn!==c)try{conn.close()}catch{}conn=c;heard=Date.now();banner('');apply({p2:S.p2||{id:String(m.me.id),name:String(m.me.name).slice(0,14),av:m.me.av|0},gone:null});return}
           if(c!==conn)return;heard=Date.now();if(clipMsg(m))return;if(m.t==='patch'&&isObj(m.o))apply(m.o)});
@@ -466,7 +470,7 @@ const p2pNet=async()=>{
     const dial=()=>{if(dead)return;if(!peer||peer.destroyed){start();return}if(peer.disconnected){try{peer.reconnect()}catch{}retry=setTimeout(dial,2500);return}
       const c=peer.connect(PRE+code,{reliable:true});const giveup=setTimeout(()=>{if(!c.open){try{c.close()}catch{}opened?lost():no(new Err('Não consegui ligar vocês dois. Tenta de novo ou troca de rede (Wi-Fi ou 4G).'))}},15000);
       c.on('open',()=>{clearTimeout(giveup);conn=c;heard=Date.now();c.send({t:'hello',me})});
-      c.on('data',m=>{if(!isObj(m))return;heard=Date.now();if(clipMsg(m))return;if(m.t==='full')no(new Err('Essa sala já está cheia.'));if(m.t==='state'){opened=true;banner('');setState(m.s);ok()}});
+      c.on('data',m=>{if(dead||!isObj(m))return;heard=Date.now();if(clipMsg(m))return;if(m.t==='full')no(new Err('Essa sala já está cheia.'));if(m.t==='state'){opened=true;banner('');setState(m.s);ok()}});
       c.on('close',()=>{if(c===conn){conn=null;lost()}})};
     const start=()=>{peer=new Peer(opt);peer.on('open',()=>{beat(lost);if(!conn)dial()});
       peer.on('error',e=>{if(dead)return;if(opened)lost();else no(new Err(e.type==='peer-unavailable'?'Não achei essa sala. Quem criou precisa estar com ela aberta.':'A conexão falhou. Tenta de novo.'))});
@@ -501,13 +505,13 @@ const cleanCode=v=>{const m=v.match(/#([a-z]{5})\b/i);return(m?m[1]:v.replace(/[
 $('code').oninput=e=>{if(e.isComposing)return;const v=cleanCode(e.target.value);if(v!==e.target.value)e.target.value=v};
 $('code').onfocus=e=>{const t=e.target,v=t.value;if(v)setTimeout(()=>t.value===v&&t.select(),0)};
 const leave=async()=>{stopPlay();recing?.stop();const n=net,p2=S?.phase==='lobby'&&seat===2;if(n)await n.patch(p2?{p2:null,w2:0}:{gone:seat,...(seat===1?{chat:null}:{})}).catch(()=>{});n?.close();net=null;S=null;seat=0;banner('');store('sessionStorage','sess',null);store('localStorage','last',null);if(location.hash)history.replaceState(null,'',location.pathname+location.search);render()};
-$('leave').onclick=e=>{const b=e.currentTarget;if(b.dataset.s){delete b.dataset.s;b.textContent='Sair';leave()}else{b.dataset.s=1;b.textContent='Sair mesmo?';setTimeout(()=>{delete b.dataset.s;b.textContent='Sair'},3000)}};
+$('leave').onclick=$('out').onclick=e=>{const b=e.currentTarget;if(b.dataset.s||b.id==='out'&&!(seat===1&&S?.p2)){delete b.dataset.s;b.textContent='Sair';leave()}else{b.dataset.s=1;b.textContent=b.id==='out'?'Fechar a sala?':'Sair mesmo?';setTimeout(()=>{delete b.dataset.s;b.textContent='Sair'},3000)}};
 const resume=(l,btn)=>enter(btn,()=>{const m={...me(),id:l.pid||pid};if(MODE==='p2p'&&l.seat===1&&l.s){seat=1;return net.create(l.code,m,l.s)}return net.join(l.code,m)});
 
 /* ---------- regras ---------- */
 const spk=(s=S)=>(s.round+s.game)%2===0?1:2;           // quem fala nesta rodada
 const other=()=>S['p'+(3-seat)]||{name:'Alguém',av:0},nm=n=>S['p'+n]?.name||'Alguém';
-const drawWord=used=>{const all=[];const ts=S.cfg.themes.filter(t=>THEMES[t]);for(const t of ts.length?ts:Object.keys(THEMES))THEMES[t][1].forEach((w,i)=>all.push([t,i,t+i]));let free=all.filter(x=>!used.includes(x[2]));if(!free.length){free=all;used=[]}const x=free[rnd(free.length)];return{word:enc(THEMES[x[0]][1][x[1]]),theme:x[0],used:[...used,x[2]]}};
+const drawWord=used=>{const all=[],[,lo,hi]=LV[S.cfg.level]||LV.medio;const ts=S.cfg.themes.filter(t=>THEMES[t]);for(const t of ts.length?ts:Object.keys(THEMES))THEMES[t][1].forEach((w,i)=>{const n=syl(w);if(n>=lo&&n<=hi)all.push([t,i,t+i])});let free=all.filter(x=>!used.includes(x[2]));if(!free.length){free=all;used=[]}const x=free[rnd(free.length)];return{word:enc(THEMES[x[0]][1][x[1]]),theme:x[0],used:[...used,x[2]]}};
 const newRound=n=>patch({chat:null,...drawWord(S.used),phase:'record',round:n,swaps:2,clipA:null,clipB:null,takes:S.cfg.takes,misses:[],t0:null,res:null});
 const finish=(ok,extra={})=>{const g=3-spk(),pts=ok?PTS[S.misses.length]||PTS[2]:0;
   return patch({...extra,phase:'reveal',res:{ok,pts},['s'+g]:S['s'+g]+pts,['s'+spk()]:S['s'+spk()]+(ok?SPK:0),log:[...S.log,{w:S.word,by:spk(),ok,pts,a:S.clipA,b:S.clipB}]})};
@@ -516,26 +520,26 @@ const slots=()=>{const w=dec(S.word),L=[...w].map((c,i)=>/\s/.test(c)?-1:i).filt
 
 /* ---------- telas ---------- */
 let vkey='',lkey='',take=null,sayN=0,clock,sending=false,lastPhase='';
-const show=id=>{const novo=$(id).hidden;$('top').hidden=id==='game'||id==='end';for(const x of['home','lobby','game','end'])$(x).hidden=x!==id;if(novo)entra($(id))};
+const show=id=>{const novo=$(id).hidden;$('top').hidden=id==='game'||id==='end';$('out').hidden=id!=='lobby';for(const x of['home','lobby','game','end'])$(x).hidden=x!==id;if(novo)entra($(id))};
 const vit=n=>n?`${n} ${n>1?'vitórias':'vitória'} na sala`:'';
-const drawHome=()=>{show('home');const l=store('localStorage','last');$('back').hidden=!l;if(l)$('back').textContent='Voltar para a sala '+l.code;$('back').onclick=e=>resume(l,e.currentTarget)};
+const drawHome=()=>{show('home');let l=store('localStorage','last');if(!l?.seat)l=null;$('back').hidden=!l;if(l)$('back').textContent='Voltar para a sala '+l.code;$('back').onclick=e=>resume(l,e.currentTarget)};
 const inviteUrl=()=>MODE==='p2p'&&/^https?:$/.test(location.protocol)?location.href.split('#')[0]+'#'+S.code:null;
 const seatCard=n=>{const x=S['p'+n];return x?`<div class="seat" data-ch="${n}">${ch(x.av)}${esc(x.name)}${n===seat?' (você)':''}<small>${x.mic?'Microfone pronto':'Falta testar o microfone'}</small>${S['w'+n]?`<small class="vit">${vit(+S['w'+n])}</small>`:''}</div>`:`<div class="seat empty">Esperando alguém entrar…</div>`};
 const drawLobby=()=>{show('lobby');const k=JSON.stringify([S.p1,S.p2,S.cfg,seat,S.w1,S.w2]);drawChat();if(k===lkey||recing)return;lkey=k;const h=seat===1,c=S.cfg,dis=h?'':'disabled',mine=S['p'+seat],ready=S.p1?.mic&&S.p2?.mic,f=document.activeElement?.id;
   const opt=(id,val,cur,lab)=>`<button class="chip" id="o-${id}-${val}" data-${id}="${val}" aria-pressed="${cur}" ${dis}>${lab}</button>`;
   lob(`<div class="card"><h2>Código da sala</h2><div class="code">${esc(S.code)}</div>
-  <div class="row"><button class="btn sm" id="copy">${inviteUrl()?'Copiar link do convite':'Copiar código'}</button><button class="btn sm" id="out">Sair</button></div>
+  <div class="row"><button class="btn sm" id="copy">${inviteUrl()?'Copiar link do convite':'Copiar código'}</button></div>
   <div class="duo">${seatCard(1)}${seatCard(2)}</div>
   <button class="btn ${mine?.mic?'':'pri'}" id="mic" style="width:100%">${IC.mic}<span>${mine?.mic?'Testar microfone de novo':'Testar meu microfone'}</span></button>
-  <p style="margin-top:12px">Fale qualquer coisa por até 3 segundos e ouça sua voz ao contrário.</p></div>`,`<div class="card"><h2>Temas</h2><div class="chips">${Object.entries(THEMES).map(([k,t])=>opt('theme',k,c.themes.includes(k),t[0])).join('')}</div>
+  <p style="margin-top:12px">Fale qualquer coisa por até 3 segundos e ouça sua voz ao contrário.</p></div>`,`<div class="card"><h2>Dificuldade</h2><div class="chips">${Object.entries(LV).map(([i,x])=>opt('level',i,(LV[c.level]?c.level:'medio')===i,x[0])).join('')}</div>
+  <h2>Temas</h2><div class="chips">${Object.entries(THEMES).map(([k,t])=>opt('theme',k,c.themes.includes(k),t[0])).join('')}</div>
   <h2>Rodadas</h2><div class="chips">${[4,6,10,16].map(n=>opt('rounds',n,c.rounds===n,n)).join('')}</div>
   <h2>Chances de imitar</h2><div class="chips">${[[1,'Uma só'],[2,'Duas'],[3,'Três']].map(([n,t])=>opt('takes',n,c.takes===n,t)).join('')}</div>
   <div class="tip">Acertou de primeira vale ${PTS[0]}, na segunda ${PTS[1]}, na terceira ${PTS[2]}. Quem falou ganha ${SPK}. Se vocês estiverem em chamada, fiquem no mudo na hora de gravar a palavra.</div>
   ${h?`<button class="btn pri" id="go" style="width:100%" ${ready?'':'disabled'}>${ready?'Começar':!S.p2?'Esperando a outra pessoa':'Falta testar microfone'}</button>`:`<p><b>${esc(nm(1))} escolhe os temas e começa o jogo.</b></p>`}</div>`);drawChat();
   $('copy').onclick=async()=>{const u=inviteUrl()||S.code;try{await navigator.clipboard.writeText(u);toast('Copiado! Manda para sua dupla.')}catch{toast(u,12000)}};
-  $('out').onclick=leave;
   $('mic').onclick=async e=>{const b=e.currentTarget.querySelector('span');if(recing){recing.stop();return}const a=await record({max:3,seat,onstart:()=>b.textContent='Gravando… toque para parar'});lkey='';if(a){await patch({['p'+seat]:{mic:true}});play(a,{rev:true,seat})}render()};
-  if(h){$('lobby').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const d=b.dataset;if(d.theme){const t=c.themes.includes(d.theme)?c.themes.filter(x=>x!==d.theme):[...c.themes,d.theme];if(!t.length)return toast('Deixa pelo menos um tema.');patch({cfg:{themes:t}})}else patch({cfg:d.rounds?{rounds:+d.rounds}:{takes:+d.takes}})});
+  if(h){$('lobby').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const d=b.dataset;if(d.theme){const t=c.themes.includes(d.theme)?c.themes.filter(x=>x!==d.theme):[...c.themes,d.theme];if(!t.length)return toast('Deixa pelo menos um tema.');patch({cfg:{themes:t}})}else patch({cfg:d.level?{level:d.level}:d.rounds?{rounds:+d.rounds}:{takes:+d.takes}})});
     $('go').onclick=e=>{e.currentTarget.disabled=true;newRound(1)}}
   if(f)$(f)?.focus()};
 const drawPlayers=()=>{for(const n of[1,2]){const e=$('pl'+n),x=S['p'+n]||{name:'?',av:0},k=JSON.stringify([x,S['s'+n],spk(),S.phase]);if(e.dataset.k===k)continue;e.dataset.k=k;const b=e.querySelector('.bub'),act=S.phase==='record'?spk():S.phase==='reveal'?0:3-spk();
@@ -606,7 +610,7 @@ const render=()=>{
 /* ---------- início ---------- */
 render();
 const h=location.hash.slice(1).toUpperCase();if(/^[A-Z]{5}$/.test(h))$('code').value=h;const auto=store('sessionStorage','auto');store('sessionStorage','auto',null);
-const ss=store('sessionStorage','sess');if(ss?.code)resume({...ss,pid});else if(auto==='+'&&prof.name)$('create').click();else if(auto&&auto===h&&prof.name)$('join').click();
+const ss=store('sessionStorage','sess');if(ss?.code&&ss.seat)resume({...ss,pid});else if(auto==='+'&&prof.name)$('create').click();else if(auto&&auto===h&&prof.name)$('join').click();
 }
 </script>
 </body>
