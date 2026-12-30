@@ -273,7 +273,8 @@ ${[26,48,34].map((h,i)=>`<rect x="${212+i*13}" y="${84-h/2}" width="8" height="$
 
 /* ---------- áudio ---------- */
 let ac,cur=null,recing=null;
-const ctx=()=>{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();ac.onstatechange=()=>drawMus()}if(ac.state!=='running')ac.resume();return ac};
+const ctx=()=>{if(!ac){session('playback');ac=new (window.AudioContext||window.webkitAudioContext)();ac.onstatechange=()=>drawMus()}if(ac.state!=='running')ac.resume();return ac};
+/* iPhone: 'playback' toca mesmo com o aparelho no silencioso; 'ambient' ficaria mudo */
 const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
 const toB64=a=>{const b=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};
 const fromB64=s=>{const t=atob(s),b=new Uint8Array(t.length);for(let i=0;i<t.length;i++)b[i]=t.charCodeAt(i);return new Int16Array(b.buffer,0,b.length>>1)};
@@ -385,7 +386,7 @@ const calaMus=()=>{if(saindo){some(saindo,.08);saindo=null}if(!mus)return;const 
 const troca=()=>{if(!mus)return;if(saindo)some(saindo,.3);saindo=mus;mus=null;musPos=0;suave=true;some(saindo,TROCA)};
 const passa=m=>{if(mus!==m)return;if(m.k===fila[0])fila.push(fila.shift());troca();tune()};
 const tune=()=>{clearTimeout(musT);sorteia();if(!podeMus()){suave=false;return calaMus()}if(mus)return;
-  musT=setTimeout(async()=>{const k=fila[0],d=await musica(k);if(mus||k!==fila[0]||!podeMus())return;session('ambient');
+  musT=setTimeout(async()=>{const k=fila[0],d=await musica(k);if(mus||k!==fila[0]||!podeMus())return;session('playback');
     const c=ctx(),b=c.createBuffer(1,d.length,RM),src=c.createBufferSource(),g=c.createGain(),t=c.currentTime;b.getChannelData(0).set(d);src.buffer=b;if(musPos>=b.duration)musPos=0;
     g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(VOL,t+(suave?TROCA-.5:musPos?.5:1));suave=false;src.connect(g).connect(c.destination);src.start(t,musPos);const m=mus={k,src,g,t0:t,off:musPos};store('localStorage','ouvidas',[...ouvidas().filter(x=>x!==k),k]);
     /* a troca começa antes do fim; os 2 segundos finais são só a última nota morrendo */
@@ -430,7 +431,7 @@ const record=async({max=MAXS,seat=1,onstart})=>{
     const n=Math.max(1,Math.ceil(Math.min(raw.duration,max+.2)*RATE)),off=new OfflineAudioContext(1,n,RATE),s=off.createBufferSource();s.buffer=raw;s.connect(off.destination);s.start();
     const pcm=tidy((await off.startRendering()).getChannelData(0));if(!pcm)toast('Não ouvi nada. Chega mais perto e tenta de novo, essa não contou.');return pcm;
   }catch(e){toast(e?.name==='NotAllowedError'||e?.name==='NotFoundError'?micErr(e):'Não consegui gravar. Tenta de novo.',8000);return null}
-  finally{st?.getTracks().forEach(t=>t.stop());recing=null;$('deck').classList.remove('fwd');mouthOf(seat,0);tune()}};
+  finally{st?.getTracks().forEach(t=>t.stop());recing=null;session('playback');$('deck').classList.remove('fwd');mouthOf(seat,0);tune()}};
 
 /* ---------- vinheta de criar e entrar na sala ----------
    junta: a tela já está coberta. abre(ok): espera a dança acabar (e a sala chegar) e separa tudo. */
